@@ -1,0 +1,1390 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LyricSync | קריוקי ומילים מסונכרנות</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Heebo & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Heebo', 'Inter', 'sans-serif'],
+          },
+          animation: {
+            'pulse-slow': 'pulse 6s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'float': 'float 8s ease-in-out infinite',
+            'glow': 'glow 2.6s ease-in-out infinite alternate',
+          },
+          keyframes: {
+            float: {
+              '0%, 100%': { transform: 'translateY(0px) scale(1)' },
+              '50%': { transform: 'translateY(-16px) scale(1.04)' },
+            },
+            glow: {
+              '0%': { boxShadow: '0 0 20px rgba(168,85,247,0.45), 0 0 40px rgba(6,182,212,0.2)' },
+              '100%': { boxShadow: '0 0 32px rgba(168,85,247,0.75), 0 0 60px rgba(6,182,212,0.45)' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background-color: #09090d;
+      color: #f4f4f8;
+      font-family: 'Heebo', 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    .ambient-orb {
+      position: fixed;
+      border-radius: 9999px;
+      filter: blur(115px);
+      opacity: 0.28;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .glass {
+      background: rgba(18, 18, 26, 0.72);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .step-view {
+      animation: fadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .lyrics-scroll::-webkit-scrollbar { width: 6px; }
+    .lyrics-scroll::-webkit-scrollbar-track { background: transparent; }
+    .lyrics-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+    }
+    .lyrics-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(168, 85, 247, 0.6);
+    }
+
+    .lyric-line {
+      transition: all 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: right center;
+      cursor: pointer;
+    }
+    .lyric-line.past {
+      color: rgba(255, 255, 255, 0.25);
+      transform: scale(0.95);
+    }
+    .lyric-line.upcoming {
+      color: rgba(255, 255, 255, 0.50);
+      transform: scale(0.97);
+    }
+    .lyric-line.upcoming:hover,
+    .lyric-line.past:hover {
+      color: rgba(255, 255, 255, 0.88);
+      transform: scale(1.0);
+    }
+    .lyric-line.active {
+      color: #ffffff;
+      font-weight: 800;
+      transform: scale(1.06);
+      text-shadow: 0 0 26px rgba(168, 85, 247, 0.8), 0 0 50px rgba(6, 182, 212, 0.35);
+    }
+
+    .viz-bar {
+      width: 3px;
+      border-radius: 999px;
+      background: linear-gradient(to top, #a855f7, #06b6d4);
+      transition: height 0.15s ease;
+    }
+    .playing .viz-bar:nth-child(1) { animation: bounce 0.65s infinite alternate; }
+    .playing .viz-bar:nth-child(2) { animation: bounce 0.45s 0.12s infinite alternate; }
+    .playing .viz-bar:nth-child(3) { animation: bounce 0.75s 0.05s infinite alternate; }
+    .playing .viz-bar:nth-child(4) { animation: bounce 0.55s 0.2s infinite alternate; }
+    @keyframes bounce {
+      0% { height: 5px; opacity: 0.45; }
+      100% { height: 22px; opacity: 1; }
+    }
+
+    input[type="range"].seek-bar {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].seek-bar::-webkit-slider-runnable-track {
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+    }
+    input[type="range"].seek-bar::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 14px;
+      width: 14px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 12px rgba(6, 182, 212, 0.9);
+      margin-top: -4.5px;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].seek-bar:hover::-webkit-slider-thumb { transform: scale(1.25); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col relative selection:bg-purple-500/40 selection:text-white">
+
+  <!-- Ambient Background Orbs -->
+  <div class="ambient-orb w-96 h-96 bg-purple-600 -top-24 -right-24 animate-float"></div>
+  <div class="ambient-orb w-[30rem] h-[30rem] bg-cyan-500 bottom-0 -left-24 animate-pulse-slow"></div>
+  <div class="ambient-orb w-72 h-72 bg-pink-600 top-1/2 left-1/3 opacity-15"></div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-6 left-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Subtle Brand Top Bar (Always Visible) -->
+  <header class="relative z-30 w-full px-4 sm:px-6 lg:px-10 pt-5 pb-2">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
+      <button onclick="goToStep(1)" class="flex items-center gap-3 text-right group">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 via-fuchsia-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-purple-500/30 group-hover:scale-105 transition-transform">
+          <i data-lucide="music-4" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-black tracking-tight bg-gradient-to-l from-white via-purple-100 to-cyan-200 bg-clip-text text-transparent leading-none">
+            LyricSync
+          </h1>
+          <p class="text-[11px] text-zinc-400 font-medium mt-0.5">קריוקי ומילים מסונכרנות</p>
+        </div>
+      </button>
+
+      <!-- Step Indicator Pills -->
+      <div class="hidden sm:flex items-center gap-2 glass rounded-full px-3 py-1.5 text-[11px] font-bold">
+        <span id="pill-step-1" class="px-2.5 py-1 rounded-full bg-purple-600 text-white transition-all">1. חיפוש</span>
+        <i data-lucide="chevron-left" class="w-3.5 h-3.5 text-zinc-500"></i>
+        <span id="pill-step-2" class="px-2.5 py-1 rounded-full text-zinc-400 transition-all">2. אישור שיר</span>
+        <i data-lucide="chevron-left" class="w-3.5 h-3.5 text-zinc-500"></i>
+        <span id="pill-step-3" class="px-2.5 py-1 rounded-full text-zinc-400 transition-all">3. קריוקי וצף</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- STEP 1: SEARCH SCREEN (HERO VIEW)                                      -->
+  <!-- ===================================================================== -->
+  <main id="step-1" class="step-view relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-10">
+    <div class="w-full max-w-2xl flex flex-col items-center text-center gap-6">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass text-xs font-semibold text-cyan-200 border border-cyan-400/20">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-purple-400"></i>
+        <span>חיפוש שיר, סנכרון חכם וחלון צף בצד המסך</span>
+      </div>
+
+      <h2 class="text-4xl sm:text-5xl font-black tracking-tight leading-tight text-white">
+        איזה שיר תרצה
+        <span class="bg-gradient-to-l from-purple-400 via-fuchsia-400 to-cyan-300 bg-clip-text text-transparent">לשיר היום?</span>
+      </h2>
+
+      <p class="text-sm sm:text-base text-zinc-400 max-w-lg leading-relaxed">
+        הקלד שם שיר או הדבק קישור מ-YouTube. נמצא את השיר עם התמונה שלו, נאשר יחד ונסנכרן לך את הכתוביות בדיוק לפי הקצב.
+      </p>
+
+      <!-- Big Search Box -->
+      <div class="w-full glass rounded-3xl p-2 sm:p-2.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shadow-2xl shadow-black/50 border border-white/15 focus-within:border-purple-400/70 transition-all">
+        <div class="flex items-center gap-3 flex-1 px-3 py-2">
+          <i data-lucide="search" class="w-5 h-5 text-zinc-400 shrink-0"></i>
+          <input
+            id="hero-search-input"
+            type="text"
+            placeholder="הקלד שם שיר או הדבק קישור מ-YouTube..."
+            class="w-full bg-transparent text-base text-white placeholder-zinc-500 focus:outline-none"
+            autocomplete="off"
+          />
+        </div>
+        <button
+          id="hero-search-btn"
+          onclick="handleHeroSearch()"
+          class="px-7 py-3.5 rounded-2xl bg-gradient-to-l from-purple-600 via-fuchsia-600 to-cyan-500 hover:brightness-110 active:scale-95 text-white text-sm font-extrabold shadow-lg shadow-purple-600/30 transition-all flex items-center justify-center gap-2 shrink-0"
+        >
+          <i data-lucide="search" class="w-4 h-4"></i>
+          <span>חפש שיר</span>
+        </button>
+      </div>
+
+      <!-- Search Results Area (Shown when text search returns multiple songs) -->
+      <div id="hero-results-wrapper" class="hidden w-full glass rounded-3xl p-4 text-right border border-white/10 shadow-2xl">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <h3 class="text-xs font-bold text-zinc-300">תוצאות חיפוש — בחר את השיר שלך:</h3>
+          <button onclick="document.getElementById('hero-results-wrapper').classList.add('hidden')" class="text-[11px] text-zinc-400 hover:text-white">סגור</button>
+        </div>
+        <div id="hero-results-list" class="flex flex-col gap-2 max-h-72 overflow-y-auto lyrics-scroll"></div>
+      </div>
+
+      <!-- Quick Demo Song Pills -->
+      <div class="flex flex-col items-center gap-3 pt-2 w-full">
+        <span class="text-xs font-medium text-zinc-500">או נסה מיד שיר לדוגמה:</span>
+        <div class="flex flex-wrap items-center justify-center gap-2.5">
+          <button onclick="selectDemoSong('blinding')" class="px-4 py-2 rounded-full glass hover:bg-white/10 border border-white/10 hover:border-purple-400/50 text-xs font-bold text-white flex items-center gap-2 transition-all">
+            <span class="w-2 h-2 rounded-full bg-purple-400"></span>
+            Blinding Lights - The Weeknd
+          </button>
+          <button onclick="selectDemoSong('shape')" class="px-4 py-2 rounded-full glass hover:bg-white/10 border border-white/10 hover:border-cyan-400/50 text-xs font-bold text-white flex items-center gap-2 transition-all">
+            <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+            Shape of You - Ed Sheeran
+          </button>
+          <button onclick="selectDemoSong('tirkedi')" class="px-4 py-2 rounded-full glass hover:bg-white/10 border border-white/10 hover:border-pink-400/50 text-xs font-bold text-white flex items-center gap-2 transition-all">
+            <span class="w-2 h-2 rounded-full bg-pink-400"></span>
+            תרקדי - עומר אדם
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- STEP 2: SONG FOUND & PREVIEW CARD (BEFORE SYNCING)                     -->
+  <!-- ===================================================================== -->
+  <main id="step-2" class="hidden step-view relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8">
+    <div class="w-full max-w-xl glass rounded-[2rem] p-6 sm:p-8 flex flex-col items-center text-center gap-6 shadow-2xl shadow-black/60 border border-white/15 relative overflow-hidden">
+      
+      <!-- Normal Preview Content -->
+      <div id="preview-card-content" class="w-full flex flex-col items-center gap-5">
+        <div class="w-full flex items-center justify-between">
+          <button onclick="goToStep(1)" class="flex items-center gap-1.5 text-xs font-bold text-zinc-400 hover:text-white transition-colors px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10">
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            <span>חפש שיר אחר</span>
+          </button>
+          <span class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold flex items-center gap-1.5">
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+            השיר נמצא!
+          </span>
+        </div>
+
+        <!-- Prominent Song Cover / Thumbnail -->
+        <div class="relative w-48 h-48 sm:w-56 sm:h-56 rounded-3xl overflow-hidden shadow-2xl shadow-purple-900/40 border border-white/15">
+          <img id="preview-cover" src="" alt="עטיפת השיר" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/400x400/1e1b4b/a855f7?text=♪'" />
+          <div class="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent"></div>
+        </div>
+
+        <div class="flex flex-col gap-1 max-w-md">
+          <h2 id="preview-title" class="text-2xl sm:text-3xl font-black text-white leading-tight">—</h2>
+          <p id="preview-artist" class="text-base text-zinc-300 font-medium">—</p>
+          <div id="preview-duration-wrap" class="mt-1 inline-flex items-center justify-center gap-1.5 text-xs text-zinc-400 font-mono">
+            <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+            <span id="preview-duration">--:--</span>
+          </div>
+        </div>
+
+        <!-- Big Glowing Primary CTA -->
+        <button
+          onclick="startSyncingProcess()"
+          class="w-full sm:w-auto px-10 py-4 rounded-2xl bg-gradient-to-l from-purple-600 via-fuchsia-600 to-cyan-500 hover:brightness-110 active:scale-95 text-white text-base font-black animate-glow transition-all flex items-center justify-center gap-2.5"
+        >
+          <span>סנכרן כתוביות ✨</span>
+        </button>
+      </div>
+
+      <!-- Scanning / Syncing Animation Overlay -->
+      <div id="syncing-overlay" class="hidden w-full py-14 flex flex-col items-center justify-center gap-5 text-center">
+        <div class="relative w-20 h-20 flex items-center justify-center">
+          <div class="absolute inset-0 rounded-full border-4 border-purple-500/20"></div>
+          <div class="absolute inset-0 rounded-full border-4 border-t-cyan-400 border-r-purple-500 animate-spin"></div>
+          <i data-lucide="sparkles" class="w-8 h-8 text-white animate-pulse"></i>
+        </div>
+        <div>
+          <h3 id="sync-status-title" class="text-xl font-extrabold text-white">סורק מילים...</h3>
+          <p id="sync-status-sub" class="text-xs text-zinc-400 mt-1">מחבר תזמונים לפי הקצב</p>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- STEP 3: SYNCED PLAYER & LYRICS VIEW + FLOATING SIDE OVERLAY (PiP)      -->
+  <!-- ===================================================================== -->
+  <main id="step-3" class="hidden step-view relative z-10 flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-3 flex flex-col gap-4">
+    
+    <!-- Top Action Bar -->
+    <div class="glass rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 border border-white/10">
+      <div class="flex items-center gap-2">
+        <button onclick="goToStep(1)" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-200 text-xs font-bold flex items-center gap-1.5 transition-all">
+          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          <span>החלף שיר</span>
+        </button>
+
+        <button onclick="toggleSyncEditorPanel()" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/15 text-cyan-200 text-xs font-bold flex items-center gap-1.5 transition-all">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+          <span>ערוך סנכרון / Tap-to-Sync</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button
+          id="pip-btn"
+          onclick="togglePiP()"
+          class="px-4 py-2 rounded-xl bg-gradient-to-l from-purple-600 via-fuchsia-600 to-cyan-500 hover:brightness-110 active:scale-95 text-white text-xs font-extrabold shadow-lg shadow-purple-600/25 flex items-center gap-2 transition-all"
+        >
+          <i data-lucide="picture-in-picture-2" class="w-4 h-4"></i>
+          <span id="pip-btn-text">הצמד לצד המסך (חלון צף)</span>
+        </button>
+
+        <button
+          id="stop-pip-btn"
+          onclick="closePiP()"
+          class="hidden px-3.5 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/35 border border-red-400/40 text-red-200 text-xs font-bold items-center gap-1.5 transition-all"
+        >
+          <i data-lucide="x-circle" class="w-4 h-4"></i>
+          <span>הפסק תצוגה בצד</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible Sync Offset / Tap-to-Sync Panel -->
+    <div id="step3-editor-panel" class="hidden glass rounded-2xl p-4 border border-cyan-400/20 flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-bold text-zinc-300">כוונון תזמון מהיר:</span>
+        <button onclick="shiftLyricsOffset(-0.5)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-cyan-500/30 text-xs font-mono font-bold text-white">-0.5s</button>
+        <span id="offset-display" class="text-xs font-mono text-cyan-300 min-w-[46px] text-center">0.0s</span>
+        <button onclick="shiftLyricsOffset(0.5)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-cyan-500/30 text-xs font-mono font-bold text-white">+0.5s</button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="toggleTapSyncMode()" id="tap-sync-toggle-btn" class="px-4 py-1.5 rounded-xl bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/40 text-purple-200 text-xs font-bold flex items-center gap-1.5">
+          <i data-lucide="timer" class="w-3.5 h-3.5"></i>
+          <span>מצב Tap-to-Sync (מקש רווח)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Active Tap-to-Sync Prompt Banner -->
+    <div id="tap-sync-banner" class="hidden glass rounded-2xl p-3 border border-purple-400/40 bg-purple-900/25 flex flex-wrap items-center justify-between gap-3">
+      <div class="text-xs text-purple-100">
+        לחץ <strong>רווח (Space)</strong> או על הכפתור כדי לסמן את השורה:
+        <span id="tap-next-line" class="font-bold text-white mr-1">—</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="recordTapTimestamp()" class="px-4 py-1.5 rounded-xl bg-purple-500 hover:bg-purple-400 text-white text-xs font-bold">סמן שורה עכשיו</button>
+        <button onclick="toggleTapSyncMode()" class="px-3 py-1.5 rounded-xl bg-white/10 text-zinc-200 text-xs font-bold">סיים</button>
+      </div>
+    </div>
+
+    <!-- Main Player + Lyrics Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch flex-1">
+      
+      <!-- RIGHT COLUMN: Prominent Song Cover + YouTube Player / Simulated Controls -->
+      <section class="lg:col-span-5 flex flex-col gap-4">
+        <div class="glass rounded-3xl p-4 sm:p-5 flex flex-col gap-4 shadow-2xl shadow-black/40">
+          
+          <!-- Prominent Cover + Video Container -->
+          <div class="relative w-full aspect-video rounded-2xl overflow-hidden bg-black/70 border border-white/10">
+            <div id="yt-player-wrapper" class="w-full h-full hidden">
+              <div id="yt-player" class="w-full h-full"></div>
+            </div>
+            <div id="youtube-playback-error" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-zinc-950/95 p-5 text-center">
+              <p id="youtube-playback-error-message" class="text-sm font-bold text-white"></p>
+              <a id="youtube-open-link" class="rounded-xl bg-gradient-to-l from-purple-500 to-cyan-400 px-4 py-2 text-xs font-extrabold text-white" target="_blank" rel="noopener noreferrer">השמע את השיר המלא והמשך עם המילים</a>
+              <span class="text-[10px] text-zinc-400">השיר ייפתח בלשונית נפרדת והמילים יתחילו כאן. עצירה/המשך של השיר מתבצעים בלשונית YouTube.</span>
+            </div>
+
+            <div id="demo-cover" class="w-full h-full relative flex items-center justify-center">
+              <img id="player-cover-bg" src="" alt="עטיפת שיר" class="w-full h-full object-cover opacity-55" onerror="this.src='https://placehold.co/640x360/12121a/06b6d4?text=Music'" />
+              <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"></div>
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center p-4">
+                <div id="cover-viz" class="flex items-end gap-1.5 h-8 mb-2">
+                  <span class="viz-bar h-2"></span>
+                  <span class="viz-bar h-4"></span>
+                  <span class="viz-bar h-3"></span>
+                  <span class="viz-bar h-2"></span>
+                </div>
+                <span class="px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-[11px] font-semibold text-cyan-200">
+                  נגן קריוקי מסונכרן
+                </span>
+              </div>
+            </div>
+
+            <!-- PiP Active Badge -->
+            <div id="pip-status-badge" class="hidden absolute top-3 right-3 px-2.5 py-1 rounded-full bg-purple-600/90 backdrop-blur-md text-[11px] font-bold text-white flex items-center gap-1.5 shadow-lg">
+              <span class="w-2 h-2 rounded-full bg-cyan-300 animate-ping"></span>
+              צף בצד המסך
+            </div>
+          </div>
+
+          <!-- Song Cover Thumbnail + Title & Artist -->
+          <div class="flex items-center gap-3.5">
+            <img id="player-thumb" src="" alt="תמונת השיר" class="w-16 h-16 rounded-2xl object-cover shrink-0 border border-white/15 shadow-lg" onerror="this.src='https://placehold.co/120x120/1e1b4b/a855f7?text=♪'" />
+            <div class="min-w-0 flex-1">
+              <h2 id="track-title" class="text-lg font-extrabold text-white truncate">—</h2>
+              <p id="track-artist" class="text-xs text-zinc-400 truncate mt-0.5">—</p>
+              <span id="lyrics-source-badge" class="inline-block mt-1.5 px-2.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-[10px] font-semibold text-cyan-300">
+                מסונכרן
+              </span>
+            </div>
+          </div>
+
+          <!-- Progress / Seek Bar -->
+          <div class="flex flex-col gap-1.5">
+            <input id="seek-bar" type="range" min="0" max="100" value="0" step="0.1" class="seek-bar w-full" oninput="onSeekInput(this.value)" />
+            <div class="flex items-center justify-between text-[11px] font-mono text-zinc-400">
+              <span id="current-time">0:00</span>
+              <span id="total-duration">0:00</span>
+            </div>
+          </div>
+
+          <!-- Playback Controls -->
+          <div class="flex items-center justify-between pt-1">
+            <div class="flex items-center gap-2">
+              <button onclick="skipSeconds(-10)" class="p-2.5 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 hover:text-white transition-all" title="אחורה 10 שניות">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              </button>
+              <button id="play-pause-btn" onclick="togglePlayPause()" class="w-12 h-12 rounded-2xl bg-gradient-to-br from-purple-500 to-cyan-400 hover:brightness-110 active:scale-95 text-white flex items-center justify-center shadow-lg shadow-purple-500/30 transition-all">
+                <i id="play-icon" data-lucide="play" class="w-5 h-5 mr-0.5"></i>
+              </button>
+              <button onclick="skipSeconds(10)" class="p-2.5 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 hover:text-white transition-all" title="קדימה 10 שניות">
+                <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2.5 bg-white/5 rounded-xl px-3 py-2 border border-white/5">
+              <i data-lucide="volume-2" class="w-4 h-4 text-zinc-400"></i>
+              <input id="volume-slider" type="range" min="0" max="100" value="80" class="seek-bar w-20" oninput="onVolumeChange(this.value)" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- LEFT COLUMN: Large Auto-Scrolling Synced Lyrics -->
+      <section class="lg:col-span-7 flex flex-col">
+        <div class="glass rounded-3xl flex-1 flex flex-col overflow-hidden shadow-2xl shadow-black/50 min-h-[460px] lg:min-h-[600px]">
+          <div class="px-6 py-4 border-b border-white/10 flex items-center justify-between gap-3 bg-white/[0.02]">
+            <div class="flex items-center gap-2.5">
+              <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#06b6d4]"></div>
+              <h3 class="text-sm font-bold text-white">מילים מסונכרנות בזמן אמת</h3>
+            </div>
+            <div id="header-viz" class="flex items-end gap-1 h-5">
+              <span class="viz-bar h-1.5"></span>
+              <span class="viz-bar h-3"></span>
+              <span class="viz-bar h-2"></span>
+            </div>
+          </div>
+
+          <div id="lyrics-container" class="lyrics-scroll flex-1 overflow-y-auto px-6 sm:px-10 py-14 flex flex-col gap-6 text-right">
+            <!-- Rendered by JS -->
+          </div>
+
+          <div class="px-6 py-3 border-t border-white/5 bg-black/20 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+            <span>💡 לחץ על כל שורה כדי לקפוץ אליה מיד בשיר</span>
+            <span class="text-purple-300 font-medium">חלון צף מציג את התמונה והמילים גם מחוץ לדפדפן</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Hidden Canvas & Video for Fallback PiP -->
+  <canvas id="pip-canvas" width="640" height="320" class="hidden"></canvas>
+  <video id="pip-video" class="hidden" muted playsinline autoplay></video>
+
+  <!-- YouTube IFrame API -->
+  <script src="https://www.youtube.com/iframe_api"></script>
+
+  <script>
+    // =========================================================================
+    // 1. BUILT-IN DEMO SONGS (Guaranteed instant smooth experience)
+    // =========================================================================
+    const DEMO_SONGS = {
+      blinding: {
+        title: 'Blinding Lights',
+        artist: 'The Weeknd',
+        duration: 60,
+        youtubeId: null,
+        cover: 'https://placehold.co/400x400/3b0764/f472b6?text=Blinding+Lights',
+        syncedLyrics: [
+          { time: 0, text: '♪ Synth intro pulsing... ♪' },
+          { time: 4, text: 'I been tryna call' },
+          { time: 8, text: 'I been on my own for long enough' },
+          { time: 13, text: 'Maybe you can show me how to love, maybe' },
+          { time: 19, text: 'I’m going through withdrawals' },
+          { time: 24, text: 'You don’t even have to do too much' },
+          { time: 29, text: 'You can turn me on with just a touch, baby' },
+          { time: 35, text: 'I said, ooh, I’m blinded by the lights' },
+          { time: 41, text: 'No, I can’t sleep until I feel your touch' },
+          { time: 47, text: 'I said, ooh, I’m drowning in the night' },
+          { time: 53, text: 'Oh, when I’m like this, you’re the one I trust' }
+        ]
+      },
+      shape: {
+        title: 'Shape of You',
+        artist: 'Ed Sheeran',
+        duration: 58,
+        youtubeId: null,
+        cover: 'https://placehold.co/400x400/0c4a6e/38bdf8?text=Shape+of+You',
+        syncedLyrics: [
+          { time: 0, text: '♪ Marimba rhythm intro... ♪' },
+          { time: 4, text: 'The club isn’t the best place to find a lover' },
+          { time: 9, text: 'So the bar is where I go' },
+          { time: 14, text: 'Me and my friends at the table doing shots' },
+          { time: 19, text: 'Drinking fast and then we talk slow' },
+          { time: 24, text: 'I’m in love with the shape of you' },
+          { time: 29, text: 'We push and pull like a magnet do' },
+          { time: 35, text: 'Although my heart is falling too' },
+          { time: 40, text: 'I’m in love with your body' },
+          { time: 46, text: 'Last night you were in my room' },
+          { time: 52, text: 'Come on now, follow my lead' }
+        ]
+      },
+      tirkedi: {
+        title: 'תרקדי',
+        artist: 'עומר אדם',
+        duration: 56,
+        youtubeId: null,
+        cover: 'https://placehold.co/400x400/4c0519/fb7185?text=תרקדי',
+        syncedLyrics: [
+          { time: 0, text: '♪ אינטרו קצבי... ♪' },
+          { time: 4, text: 'המוזיקה עולה בתוך החדר' },
+          { time: 9, text: 'כל האורות דולקים מסביבך' },
+          { time: 14, text: 'תעזבי את הכל, הכל בסדר' },
+          { time: 19, text: 'הלילה הזה כולו שלך' },
+          { time: 25, text: 'תרקדי כאילו אין מחר' },
+          { time: 30, text: 'תני לקצב לסחוף את הלב' },
+          { time: 36, text: 'כל מילה כאן הופכת לשיר' },
+          { time: 42, text: 'ובסוף הכל מסתדר' },
+          { time: 49, text: '♪ סיום קצבי ♪' }
+        ]
+      }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    let ytPlayer = null;
+    let ytApiReady = false;
+    let selectedSong = null;     // Song chosen in Step 1 & previewed in Step 2
+    let lyricsData = [];         // Array of { time: number, text: string }
+    let lyricsOffset = 0;        // Manual offset in seconds
+    let activeLineIndex = -1;
+    let isPlaying = false;
+    let mode = 'demo';           // 'demo' | 'youtube' | 'external-youtube'
+    let currentTime = 0;
+    let totalDuration = 0;
+    let syncTimer = null;
+    let youtubePlaybackFailed = false;
+
+    // Tap-to-Sync state
+    let tapSyncActive = false;
+    let tapRawLines = [];
+    let tapCurrentIndex = 0;
+
+    // PiP state
+    let docPipWindow = null;
+    let usingFallbackPiP = false;
+    let pipCoverImageObj = new Image();
+    pipCoverImageObj.crossOrigin = 'anonymous';
+
+    // =========================================================================
+    // 3. INITIALIZATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+
+      const input = document.getElementById('hero-search-input');
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') handleHeroSearch();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        if (e.code === 'Space' && !document.getElementById('step-3').classList.contains('hidden')) {
+          e.preventDefault();
+          if (tapSyncActive) recordTapTimestamp();
+          else togglePlayPause();
+        }
+      });
+
+      document.getElementById('youtube-open-link').addEventListener('click', startExternalYouTubePlayback);
+
+      syncTimer = setInterval(updateSyncLoop, 100);
+    });
+
+    window.onYouTubeIframeAPIReady = function () {
+      ytApiReady = true;
+      if (mode === 'youtube' && selectedSong && selectedSong.youtubeId) {
+        initYouTubePlayer(selectedSong.youtubeId);
+      }
+    };
+
+    // =========================================================================
+    // 4. WIZARD NAVIGATION (STEP 1 -> STEP 2 -> STEP 3)
+    // =========================================================================
+    function goToStep(stepNum) {
+      [1, 2, 3].forEach(n => {
+        document.getElementById(`step-${n}`).classList.add('hidden');
+        const pill = document.getElementById(`pill-step-${n}`);
+        if (pill) {
+          pill.className = n === stepNum
+            ? 'px-2.5 py-1 rounded-full bg-purple-600 text-white transition-all'
+            : 'px-2.5 py-1 rounded-full text-zinc-400 transition-all';
+        }
+      });
+
+      const target = document.getElementById(`step-${stepNum}`);
+      target.classList.remove('hidden');
+
+      if (stepNum === 1) {
+        setPlayingState(false);
+        if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') ytPlayer.pauseVideo();
+      }
+      if (stepNum === 2) {
+        document.getElementById('preview-card-content').classList.remove('hidden');
+        document.getElementById('syncing-overlay').classList.add('hidden');
+      }
+      lucide.createIcons();
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        info: 'border-cyan-400/40 bg-zinc-900/95 text-cyan-100',
+        success: 'border-emerald-400/40 bg-zinc-900/95 text-emerald-100',
+        warning: 'border-amber-400/40 bg-zinc-900/95 text-amber-100',
+        error: 'border-red-400/40 bg-zinc-900/95 text-red-100'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto glass border ${colors[type] || colors.info} px-4 py-2.5 rounded-xl text-xs font-semibold shadow-2xl transition-all duration-300 translate-y-2 opacity-0`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3400);
+    }
+
+    // =========================================================================
+    // 5. STEP 1: SEARCH BY YOUTUBE URL OR SONG NAME
+    // =========================================================================
+    function extractYouTubeId(url) {
+      if (!url) return null;
+      const patterns = [
+        /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/,
+        /^([a-zA-Z0-9_-]{11})$/
+      ];
+      for (const regex of patterns) {
+        const match = url.trim().match(regex);
+        if (match && match[1]) return match[1];
+      }
+      return null;
+    }
+
+    function cleanSongTitle(title) {
+      return (title || '')
+        .replace(/\(.*?(official|video|audio|lyrics|hd|4k|קליפ|מילים).*?\)/gi, '')
+        .replace(/\[.*?\]/g, '')
+        .replace(/\|.*$/g, '')
+        .trim();
+    }
+
+    function generateGradientCover(title) {
+      const encoded = encodeURIComponent((title || 'Music').slice(0, 20));
+      return `https://placehold.co/400x400/1e1b4b/38bdf8?text=${encoded}`;
+    }
+
+    async function handleHeroSearch() {
+      const query = document.getElementById('hero-search-input').value.trim();
+      if (!query) {
+        showToast('אנא הקלד שם שיר או הדבק קישור מ-YouTube', 'warning');
+        return;
+      }
+
+      const ytId = extractYouTubeId(query);
+      if (ytId) {
+        await handleYouTubeUrlFound(ytId);
+        return;
+      }
+
+      // Text search via LRCLIB
+      const wrapper = document.getElementById('hero-results-wrapper');
+      const list = document.getElementById('hero-results-list');
+      wrapper.classList.remove('hidden');
+      list.innerHTML = `<div class="p-4 text-center text-xs text-zinc-400">מחפש "${query}"...</div>`;
+
+      try {
+        const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(query)}`);
+        if (!res.ok) throw new Error('Search error');
+        const results = await res.json();
+
+        if (!results || results.length === 0) {
+          list.innerHTML = `<div class="p-4 text-center text-xs text-zinc-400">לא נמצאו שירים תואמים. נסה לחפש באנגלית או להדביק קישור YouTube.</div>`;
+          return;
+        }
+
+        const top = results.slice(0, 8);
+        list.innerHTML = top.map(item => {
+          const safeItem = JSON.stringify({
+            title: item.trackName || item.name || query,
+            artist: item.artistName || 'אמן לא ידוע',
+            duration: item.duration || 180,
+            youtubeId: null,
+            cover: generateGradientCover(item.trackName || item.name || query),
+            syncedLrc: item.syncedLyrics || null,
+            plainLyrics: item.plainLyrics || null
+          }).replace(/'/g, "&#39;");
+
+          return `
+            <button
+              onclick='chooseSongForPreview(${safeItem})'
+              class="w-full flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-white/[0.03] hover:bg-white/10 border border-white/5 hover:border-purple-400/40 text-right transition-all"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-600/40 to-cyan-500/40 flex items-center justify-center shrink-0">
+                  <i data-lucide="music" class="w-4 h-4 text-white"></i>
+                </div>
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-white truncate">${item.trackName || item.name}</div>
+                  <div class="text-[11px] text-zinc-400 truncate">${item.artistName || 'אמן לא ידוע'}</div>
+                </div>
+              </div>
+              <span class="shrink-0 px-2 py-0.5 rounded-md ${item.syncedLyrics ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-700/60 text-zinc-300'} text-[10px] font-bold">
+                ${item.syncedLyrics ? 'מסונכרן' : 'טקסט'}
+              </span>
+            </button>
+          `;
+        }).join('');
+        lucide.createIcons();
+      } catch (err) {
+        list.innerHTML = `<div class="p-4 text-center text-xs text-red-300">שגיאה בחיפוש. נסה שוב בעוד רגע.</div>`;
+      }
+    }
+
+    async function handleYouTubeUrlFound(videoId) {
+      const thumbUrl = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+      let title = 'סרטון YouTube';
+      let artist = 'YouTube';
+
+      try {
+        const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.title) title = data.title;
+          if (data.author_name) artist = data.author_name;
+        }
+      } catch (err) {
+        console.warn('oEmbed fallback used:', err);
+      }
+
+      chooseSongForPreview({
+        title,
+        artist,
+        duration: 0,
+        youtubeId: videoId,
+        cover: thumbUrl,
+        syncedLrc: null,
+        plainLyrics: null
+      });
+    }
+
+    function selectDemoSong(key) {
+      const song = DEMO_SONGS[key];
+      if (!song) return;
+      chooseSongForPreview({
+        ...song,
+        syncedLyrics: [...song.syncedLyrics]
+      });
+    }
+
+    // =========================================================================
+    // 6. STEP 2: SONG PREVIEW CARD & SYNCING ANIMATION
+    // =========================================================================
+    function chooseSongForPreview(songObj) {
+      selectedSong = songObj;
+      youtubePlaybackFailed = false;
+      document.getElementById('hero-results-wrapper').classList.add('hidden');
+      document.getElementById('preview-cover').src = songObj.cover || generateGradientCover(songObj.title);
+      document.getElementById('preview-title').textContent = songObj.title;
+      document.getElementById('preview-artist').textContent = songObj.artist;
+      document.getElementById('preview-duration').textContent = songObj.duration ? formatTime(songObj.duration) : 'YouTube';
+      goToStep(2);
+    }
+
+    async function startSyncingProcess() {
+      if (!selectedSong) return;
+
+      if (!selectedSong.youtubeId) {
+        const youtubeUrl = window.prompt('כדי להשמיע את השיר יחד עם המילים, הדבק/י קישור YouTube לשיר שנבחר:');
+        if (youtubeUrl === null) return;
+        const videoId = extractYouTubeId(youtubeUrl);
+        if (!videoId) {
+          showToast('לא זיהיתי קישור YouTube תקין. אפשר לנסות שוב.', 'error');
+          return;
+        }
+        selectedSong.youtubeId = videoId;
+      }
+
+      document.getElementById('preview-card-content').classList.add('hidden');
+      document.getElementById('syncing-overlay').classList.remove('hidden');
+      document.getElementById('sync-status-title').textContent = 'סורק מילים...';
+      document.getElementById('sync-status-sub').textContent = 'מאתר את גרסת המילים המתאימה ביותר לשיר';
+
+      lyricsOffset = 0;
+      document.getElementById('offset-display').textContent = '0.0s';
+
+      await new Promise(r => setTimeout(r, 650));
+
+      let badgeText = 'מסונכרן';
+      // 1) Built-in demo synced lyrics
+      if (selectedSong.syncedLyrics && selectedSong.syncedLyrics.length > 0) {
+        lyricsData = [...selectedSong.syncedLyrics];
+        badgeText = 'מסונכרן מראש';
+      }
+      // 2) Already fetched LRC from Step 1
+      else if (selectedSong.syncedLrc) {
+        lyricsData = parseLRC(selectedSong.syncedLrc);
+        badgeText = 'LRCLIB מסונכרן';
+      }
+      // 3) Plain lyrics from Step 1
+      else if (selectedSong.plainLyrics) {
+        lyricsData = distributeTimestampsEvenly(selectedSong.plainLyrics, selectedSong.duration || 180);
+        badgeText = 'סנכרון אוטומטי';
+      }
+      // 4) Fetch live from LRCLIB (e.g., for YouTube URLs)
+      else {
+        document.getElementById('sync-status-title').textContent = 'מחבר תזמונים לפי הקצב...';
+        try {
+          const clean = cleanSongTitle(selectedSong.title);
+          const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(clean)}`);
+          const results = res.ok ? await res.json() : [];
+          const best = results.find(r => r.syncedLyrics) || results[0];
+
+          if (best && best.syncedLyrics) {
+            lyricsData = parseLRC(best.syncedLyrics);
+            badgeText = 'LRCLIB מסונכרן';
+          } else if (best && best.plainLyrics) {
+            lyricsData = distributeTimestampsEvenly(best.plainLyrics, best.duration || 180);
+            badgeText = 'סנכרון אוטומטי';
+          } else {
+            lyricsData = [
+              { time: 0, text: `♪ ${selectedSong.title} ♪` },
+              { time: 5, text: 'לא נמצאו מילים אוטומטית לשיר זה' },
+              { time: 12, text: 'לחץ על "ערוך סנכרון / Tap-to-Sync" למעלה להתאמה ידנית' }
+            ];
+            badgeText = 'לא נמצאו מילים';
+          }
+        } catch (err) {
+          lyricsData = [{ time: 0, text: 'שגיאה בטעינת מילים — נסה שוב מאוחר יותר' }];
+          badgeText = 'שגיאת רשת';
+        }
+      }
+
+      document.getElementById('sync-status-title').textContent = 'מחבר תזמונים לפי הקצב...';
+      await new Promise(r => setTimeout(r, 550));
+
+      enterStep3Player(badgeText);
+    }
+
+    // =========================================================================
+    // 7. STEP 3: PLAYER, LYRICS RENDERING & SYNC
+    // =========================================================================
+    function enterStep3Player(badgeText) {
+      currentTime = 0;
+      activeLineIndex = -1;
+      totalDuration = selectedSong.duration || 180;
+
+      // Update cover images everywhere
+      const coverUrl = selectedSong.cover || generateGradientCover(selectedSong.title);
+      document.getElementById('player-cover-bg').src = coverUrl;
+      document.getElementById('player-thumb').src = coverUrl;
+      pipCoverImageObj.src = coverUrl;
+
+      document.getElementById('track-title').textContent = selectedSong.title;
+      document.getElementById('track-artist').textContent = selectedSong.artist;
+      document.getElementById('lyrics-source-badge').textContent = badgeText;
+      document.getElementById('total-duration').textContent = formatTime(totalDuration);
+      document.getElementById('seek-bar').max = totalDuration;
+      document.getElementById('seek-bar').value = 0;
+
+      goToStep(3);
+      renderLyrics();
+
+      if (selectedSong.youtubeId) {
+        mode = 'youtube';
+        document.getElementById('demo-cover').classList.add('hidden');
+        document.getElementById('yt-player-wrapper').classList.remove('hidden');
+        initYouTubePlayer(selectedSong.youtubeId);
+      } else {
+        mode = 'demo';
+        document.getElementById('yt-player-wrapper').classList.add('hidden');
+        document.getElementById('demo-cover').classList.remove('hidden');
+        setPlayingState(true);
+      }
+
+      updatePiPContent();
+    }
+
+    function initYouTubePlayer(videoId) {
+      if (window.location.protocol === 'file:') {
+        showYouTubePlaybackError(videoId, 153);
+        return;
+      }
+
+      if (ytApiReady && typeof YT !== 'undefined' && YT.Player) {
+        document.getElementById('youtube-playback-error').classList.add('hidden');
+        if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+          ytPlayer.loadVideoById(videoId);
+        } else {
+          const playerVars = { autoplay: 1, controls: 1, enablejsapi: 1, rel: 0, modestbranding: 1 };
+          if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+            playerVars.origin = window.location.origin;
+          }
+          ytPlayer = new YT.Player('yt-player', {
+            videoId,
+            playerVars,
+            events: {
+              onReady: (e) => {
+                e.target.setVolume(document.getElementById('volume-slider').value);
+                e.target.playVideo();
+                const d = e.target.getDuration();
+                if (d > 0) {
+                  totalDuration = d;
+                  document.getElementById('seek-bar').max = d;
+                  document.getElementById('total-duration').textContent = formatTime(d);
+                }
+              },
+              onStateChange: (e) => {
+                setPlayingState(e.data === YT.PlayerState.PLAYING);
+              },
+              onError: (e) => {
+                setPlayingState(false);
+                showYouTubePlaybackError(videoId, e.data);
+              }
+            }
+          });
+        }
+      }
+    }
+
+    function showYouTubePlaybackError(videoId, errorCode) {
+      const message = document.getElementById('youtube-playback-error-message');
+      const link = document.getElementById('youtube-open-link');
+      link.href = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+      youtubePlaybackFailed = true;
+
+      if (errorCode === 153 && window.location.protocol === 'file:') {
+        message.textContent = 'הנגן המוטמע לא זמין. אפשר להשמיע את השיר המלא ב-YouTube ולהמשיך לראות כאן את המילים.';
+      } else if (errorCode === 101 || errorCode === 150) {
+        message.textContent = 'הסרטון חסום להטמעה. אפשר להשמיע אותו ב-YouTube ולהמשיך לראות כאן את המילים.';
+      } else if (errorCode === 153) {
+        message.textContent = 'YouTube לא הצליח להפעיל את הנגן כאן. אפשר להשמיע את השיר המלא בלשונית נפרדת.';
+      } else {
+        message.textContent = `YouTube לא הצליח לנגן את הסרטון (שגיאה ${errorCode}). אפשר לפתוח אותו ישירות ולהמשיך עם המילים כאן.`;
+      }
+
+      document.getElementById('youtube-playback-error').classList.remove('hidden');
+    }
+
+    function startExternalYouTubePlayback() {
+      mode = 'external-youtube';
+      currentTime = 0;
+      const lastLine = lyricsData.length ? lyricsData[lyricsData.length - 1].time : 0;
+      totalDuration = Math.max(Number(selectedSong && selectedSong.duration) || 0, lastLine + 10, 180);
+      document.getElementById('seek-bar').max = totalDuration;
+      document.getElementById('total-duration').textContent = formatTime(totalDuration);
+      document.getElementById('seek-bar').value = 0;
+      document.getElementById('current-time').textContent = formatTime(0);
+      setPlayingState(true);
+    }
+
+    function parseLRC(lrcText) {
+      const lines = lrcText.split('\n');
+      const out = [];
+      const regex = /\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\](.*)/;
+      for (const raw of lines) {
+        const m = raw.match(regex);
+        if (m) {
+          const time = parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (m[3] ? parseInt(m[3].padEnd(3, '0'), 10) / 1000 : 0);
+          const text = m[4].trim();
+          if (text) out.push({ time, text });
+        }
+      }
+      return out.sort((a, b) => a.time - b.time);
+    }
+
+    function distributeTimestampsEvenly(rawText, duration) {
+      const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
+      const step = Math.max(duration - 4, 10) / Math.max(lines.length, 1);
+      return lines.map((text, idx) => ({ time: parseFloat((idx * step).toFixed(2)), text }));
+    }
+
+    function renderLyrics() {
+      const container = document.getElementById('lyrics-container');
+      container.innerHTML = lyricsData.map((line, idx) => `
+        <div
+          id="lyric-line-${idx}"
+          onclick="seekTo(${Math.max(0, line.time + lyricsOffset)})"
+          class="lyric-line upcoming text-2xl sm:text-3xl leading-snug tracking-tight py-1 select-none"
+        >
+          ${line.text}
+        </div>
+      `).join('');
+      activeLineIndex = -1;
+      highlightActiveLine();
+    }
+
+    function highlightActiveLine() {
+      if (!lyricsData.length) return;
+      const effectiveTime = currentTime - lyricsOffset;
+      let newIdx = -1;
+      for (let i = 0; i < lyricsData.length; i++) {
+        if (effectiveTime >= lyricsData[i].time) newIdx = i;
+        else break;
+      }
+      if (newIdx === activeLineIndex) return;
+      activeLineIndex = newIdx;
+
+      lyricsData.forEach((_, idx) => {
+        const el = document.getElementById(`lyric-line-${idx}`);
+        if (!el) return;
+        el.classList.remove('active', 'past', 'upcoming');
+        if (idx === activeLineIndex) {
+          el.classList.add('active');
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else if (idx < activeLineIndex) {
+          el.classList.add('past');
+        } else {
+          el.classList.add('upcoming');
+        }
+      });
+
+      updatePiPContent();
+    }
+
+    // =========================================================================
+    // 8. PLAYBACK CONTROLS & OFFSET / TAP-TO-SYNC
+    // =========================================================================
+    function togglePlayPause() {
+      if (mode === 'external-youtube') {
+        showToast('השתמש/י בכפתור הניגון בלשונית YouTube; המילים ממשיכות להסתנכרן כאן.', 'info');
+        return;
+      }
+
+      if (mode === 'youtube' && ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
+        if (ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) ytPlayer.pauseVideo();
+        else ytPlayer.playVideo();
+      } else {
+        setPlayingState(!isPlaying);
+      }
+    }
+
+    function setPlayingState(playing) {
+      isPlaying = playing;
+      const icon = document.getElementById('play-icon');
+      const coverViz = document.getElementById('cover-viz');
+      const headerViz = document.getElementById('header-viz');
+      if (icon) icon.setAttribute('data-lucide', playing ? 'pause' : 'play');
+      if (coverViz) coverViz.classList.toggle('playing', playing);
+      if (headerViz) headerViz.classList.toggle('playing', playing);
+      lucide.createIcons();
+    }
+
+    function skipSeconds(delta) {
+      seekTo(Math.max(0, Math.min(totalDuration || 999, currentTime + delta)));
+    }
+
+    function onSeekInput(val) { seekTo(parseFloat(val)); }
+
+    function seekTo(sec) {
+      currentTime = sec;
+      if (mode === 'youtube' && ytPlayer && typeof ytPlayer.seekTo === 'function') {
+        ytPlayer.seekTo(sec, true);
+      }
+      document.getElementById('seek-bar').value = sec;
+      document.getElementById('current-time').textContent = formatTime(sec);
+      highlightActiveLine();
+    }
+
+    function onVolumeChange(val) {
+      if (mode === 'youtube' && ytPlayer && typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(val);
+    }
+
+    function toggleSyncEditorPanel() {
+      const panel = document.getElementById('step3-editor-panel');
+      panel.classList.toggle('hidden');
+      panel.classList.toggle('flex');
+    }
+
+    function shiftLyricsOffset(delta) {
+      lyricsOffset = parseFloat((lyricsOffset + delta).toFixed(1));
+      document.getElementById('offset-display').textContent = `${lyricsOffset > 0 ? '+' : ''}${lyricsOffset.toFixed(1)}s`;
+      highlightActiveLine();
+    }
+
+    function toggleTapSyncMode() {
+      const banner = document.getElementById('tap-sync-banner');
+      if (tapSyncActive) {
+        tapSyncActive = false;
+        banner.classList.add('hidden');
+        showToast('מצב Tap-to-Sync כובה', 'info');
+        return;
+      }
+      if (!lyricsData.length) return;
+      tapRawLines = lyricsData.map(l => l.text);
+      tapCurrentIndex = 0;
+      tapSyncActive = true;
+      banner.classList.remove('hidden');
+      document.getElementById('tap-next-line').textContent = tapRawLines[0];
+      showToast('לחץ Space בכל פעם שמתחילה השורה!', 'success');
+    }
+
+    function recordTapTimestamp() {
+      if (!tapSyncActive || tapCurrentIndex >= tapRawLines.length) return;
+      lyricsData[tapCurrentIndex].time = Math.max(0, currentTime);
+      tapCurrentIndex++;
+      if (tapCurrentIndex >= tapRawLines.length) {
+        tapSyncActive = false;
+        document.getElementById('tap-sync-banner').classList.add('hidden');
+        showToast('כל השורות סונכרנו בהצלחה!', 'success');
+      } else {
+        document.getElementById('tap-next-line').textContent = tapRawLines[tapCurrentIndex];
+      }
+      highlightActiveLine();
+    }
+
+    function updateSyncLoop() {
+      if (document.getElementById('step-3').classList.contains('hidden')) return;
+
+      if (mode === 'youtube' && ytPlayer && typeof ytPlayer.getCurrentTime === 'function' && isPlaying) {
+        currentTime = ytPlayer.getCurrentTime();
+        const dur = ytPlayer.getDuration();
+        if (dur > 0 && Math.abs(dur - totalDuration) > 1) {
+          totalDuration = dur;
+          document.getElementById('seek-bar').max = dur;
+          document.getElementById('total-duration').textContent = formatTime(dur);
+        }
+      } else if ((mode === 'demo' || mode === 'external-youtube') && isPlaying) {
+        currentTime += 0.1;
+        if (currentTime >= totalDuration) currentTime = 0;
+      }
+
+      document.getElementById('seek-bar').value = currentTime;
+      document.getElementById('current-time').textContent = formatTime(currentTime);
+      highlightActiveLine();
+
+      if (usingFallbackPiP) drawFallbackPiPCanvas();
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
+    }
+
+    // =========================================================================
+    // 9. FLOATING SIDE WINDOW (Document PiP + Canvas-to-Video Fallback)
+    // =========================================================================
+    async function togglePiP() {
+      if (docPipWindow || usingFallbackPiP) {
+        closePiP();
+        return;
+      }
+
+      const coverUrl = selectedSong ? selectedSong.cover : '';
+
+      if ('documentPictureInPicture' in window) {
+        try {
+          docPipWindow = await window.documentPictureInPicture.requestWindow({ width: 420, height: 220 });
+          docPipWindow.document.documentElement.dir = 'rtl';
+          docPipWindow.document.body.innerHTML = `
+            <style>
+              * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Heebo', system-ui, sans-serif; }
+              body {
+                background: radial-gradient(circle at top right, #2e1065, #09090d 72%);
+                color: #fff;
+                height: 100vh;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                padding: 14px 16px;
+                overflow: hidden;
+              }
+              .top { display: flex; align-items: center; gap: 10px; }
+              .thumb { width: 42px; height: 42px; border-radius: 10px; object-fit: cover; border: 1px solid rgba(255,255,255,0.2); flex-shrink: 0; }
+              .meta { min-width: 0; flex: 1; }
+              .title { font-size: 13px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+              .artist { font-size: 11px; color: #a1a1aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+              .lyrics { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 8px 0; text-align: right; }
+              .active { font-size: 20px; font-weight: 800; line-height: 1.25; color: #fff; text-shadow: 0 0 16px rgba(168,85,247,0.85); }
+              .next { font-size: 13px; color: rgba(255,255,255,0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+              .controls { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px; }
+              button {
+                background: rgba(255,255,255,0.12);
+                border: 1px solid rgba(255,255,255,0.15);
+                color: #fff;
+                border-radius: 8px;
+                padding: 5px 12px;
+                font-size: 11px;
+                font-weight: 700;
+                cursor: pointer;
+              }
+              button:hover { background: rgba(168,85,247,0.5); }
+            </style>
+            <div class="top">
+              <img id="pip-thumb" class="thumb" src="${coverUrl}" />
+              <div class="meta">
+                <div id="pip-title" class="title">LyricSync</div>
+                <div id="pip-artist" class="artist"></div>
+              </div>
+            </div>
+            <div class="lyrics">
+              <div id="pip-active" class="active">מוכן לניגון...</div>
+              <div id="pip-next" class="next"></div>
+            </div>
+            <div class="controls">
+              <button id="pip-play">⏯ נגן / השהה</button>
+              <button id="pip-close" style="background:rgba(239,68,68,0.25);border-color:rgba(239,68,68,0.4);">הפסק תצוגה בצד</button>
+            </div>
+          `;
+
+          docPipWindow.document.getElementById('pip-play').onclick = () => togglePlayPause();
+          docPipWindow.document.getElementById('pip-close').onclick = () => closePiP();
+          docPipWindow.addEventListener('pagehide', () => {
+            docPipWindow = null;
+            updatePiPButtons(false);
+          });
+
+          updatePiPButtons(true);
+          updatePiPContent();
+          showToast('החלון הצף פעיל בצד המסך!', 'success');
+          return;
+        } catch (err) {
+          console.warn('Document PiP unavailable, using fallback:', err);
+        }
+      }
+
+      // Fallback Canvas-in-Video PiP
+      try {
+        const canvas = document.getElementById('pip-canvas');
+        const video = document.getElementById('pip-video');
+        drawFallbackPiPCanvas();
+        video.srcObject = canvas.captureStream(10);
+        await video.play();
+        await video.requestPictureInPicture();
+        usingFallbackPiP = true;
+        updatePiPButtons(true);
+        video.addEventListener('leavepictureinpicture', () => {
+          usingFallbackPiP = false;
+          updatePiPButtons(false);
+        }, { once: true });
+        showToast('תצוגה צפה (וידאו) הופעלה בהצלחה', 'success');
+      } catch (err) {
+        showToast('הדפדפן אינו תומך בחלון צף. מומלץ להשתמש ב-Chrome או Edge.', 'error');
+      }
+    }
+
+    function closePiP() {
+      if (docPipWindow) { docPipWindow.close(); docPipWindow = null; }
+      if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+      usingFallbackPiP = false;
+      updatePiPButtons(false);
+      showToast('התצוגה הצפה נסגרה', 'info');
+    }
+
+    function updatePiPButtons(active) {
+      const stopBtn = document.getElementById('stop-pip-btn');
+      const badge = document.getElementById('pip-status-badge');
+      const pipText = document.getElementById('pip-btn-text');
+      if (active) {
+        stopBtn.classList.remove('hidden');
+        stopBtn.classList.add('flex');
+        badge.classList.remove('hidden');
+        if (pipText) pipText.textContent = 'חלון צף פעיל';
+      } else {
+        stopBtn.classList.add('hidden');
+        stopBtn.classList.remove('flex');
+        badge.classList.add('hidden');
+        if (pipText) pipText.textContent = 'הצמד לצד המסך (חלון צף)';
+      }
+    }
+
+    function updatePiPContent() {
+      if (!docPipWindow) return;
+      const t = docPipWindow.document.getElementById('pip-title');
+      const ar = docPipWindow.document.getElementById('pip-artist');
+      const th = docPipWindow.document.getElementById('pip-thumb');
+      const act = docPipWindow.document.getElementById('pip-active');
+      const nxt = docPipWindow.document.getElementById('pip-next');
+      if (!act) return;
+
+      if (t) t.textContent = selectedSong ? selectedSong.title : 'LyricSync';
+      if (ar) ar.textContent = selectedSong ? selectedSong.artist : '';
+      if (th && selectedSong) th.src = selectedSong.cover;
+
+      act.textContent = (activeLineIndex >= 0 && lyricsData[activeLineIndex])
+        ? lyricsData[activeLineIndex].text
+        : (lyricsData[0] ? lyricsData[0].text : 'מוכן לניגון...');
+      nxt.textContent = (activeLineIndex + 1 < lyricsData.length && lyricsData[activeLineIndex + 1])
+        ? lyricsData[activeLineIndex + 1].text
+        : '';
+    }
+
+    function drawFallbackPiPCanvas() {
+      const canvas = document.getElementById('pip-canvas');
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#1e1b4b');
+      grad.addColorStop(1, '#09090d');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Draw cover thumbnail if loaded
+      if (pipCoverImageObj.complete && pipCoverImageObj.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(w - 92, 22, 68, 68, 12);
+        ctx.clip();
+        ctx.drawImage(pipCoverImageObj, w - 92, 22, 68, 68);
+        ctx.restore();
+      }
+
+      ctx.direction = 'rtl';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 20px Heebo, sans-serif';
+      ctx.fillText(selectedSong ? selectedSong.title : 'LyricSync', w - 108, 48);
+      ctx.fillStyle = '#a1a1aa';
+      ctx.font = '500 15px Heebo, sans-serif';
+      ctx.fillText(selectedSong ? selectedSong.artist : '', w - 108, 72);
+
+      ctx.textAlign = 'center';
+      const activeText = (activeLineIndex >= 0 && lyricsData[activeLineIndex])
+        ? lyricsData[activeLineIndex].text
+        : 'מוכן לניגון...';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 30px Heebo, sans-serif';
+      ctx.fillText(activeText, w / 2, h / 2 + 24);
+
+      const nextText = (activeLineIndex + 1 < lyricsData.length && lyricsData[activeLineIndex + 1])
+        ? lyricsData[activeLineIndex + 1].text
+        : '';
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.font = '500 19px Heebo, sans-serif';
+      ctx.fillText(nextText, w / 2, h / 2 + 72);
+    }
+  </script>
+</body>
+</html>
